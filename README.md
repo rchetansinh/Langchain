@@ -37,20 +37,30 @@ src/langchain/
 ```bash
 git clone <repo-url>
 cd Langchain
-uv sync            # installs the dev dependency group, including langchain, FAISS, Chroma and Streamlit
+uv sync            # installs all dependencies from pyproject.toml / uv.lock
 ```
 
-Create a `.env` file in the project root:
+## Environment variables (`.env`)
+
+Create a `.env` file in the project root. It is loaded with `python-dotenv` (`load_dotenv()`) and is listed in `.gitignore`, so it is never committed. Use one `KEY=value` per line, with no spaces around `=` and no quotes.
 
 ```env
-OPENAI_API_KEY=...
-GROQ_API_KEY=...
-HF_TOKEN=...                 # only if you use HuggingFace models that need it
-LANGCHAIN_API_KEY=...        # LangSmith tracking (used by the Ollama app)
-LANGCHAIN_PROJECT=...
+OPENAI_API_KEY=sk-...
+GROQ_API_KEY=gsk_...
+HF_TOKEN=hf_...
+LANGCHAIN_API_KEY=lsv2_...
+LANGCHAIN_PROJECT=my-project-name
 ```
 
-Don't commit `.env`.
+| Variable | Required for | Where to get it |
+| --- | --- | --- |
+| `OPENAI_API_KEY` | OpenAI chat models and embeddings (`langchain-openai`): `Openai/` notebooks, `3_Embeddings/embendings.ipynb` | [platform.openai.com/api-keys](https://platform.openai.com/api-keys) |
+| `GROQ_API_KEY` | Groq-hosted Gemma in `LCEL/serve.py` and `LCEL/simplellmLCEL.ipynb` | [console.groq.com/keys](https://console.groq.com/keys) |
+| `HF_TOKEN` | Downloading HuggingFace models/embeddings (`3_Embeddings/huggingface.ipynb`). Optional for public models, but avoids rate limits | [huggingface.co/settings/tokens](https://huggingface.co/settings/tokens) |
+| `LANGCHAIN_API_KEY` | LangSmith tracing (used by `Ollama/app.py`) | [smith.langchain.com](https://smith.langchain.com/) |
+| `LANGCHAIN_PROJECT` | Name of the LangSmith project that traces are grouped under | You choose it |
+
+The Ollama app also sets `LANGCHAIN_TRACING_V2=true` in code. Ollama itself needs no key, because it runs locally.
 
 ## Running the examples
 
@@ -81,15 +91,66 @@ The server listens on `http://127.0.0.1:8000`, and `/chain/playground` opens the
 uv run streamlit run src/langchain/LCEL/client.py
 ```
 
-`serve.py` imports `langserve` and `fastapi`. These aren't in `pyproject.toml` yet, so install them first:
+## Libraries used and why
 
-```bash
-uv add --dev "langserve[all]" fastapi uvicorn
-```
+All of these are declared in `pyproject.toml` (the `dev` group, plus two runtime dependencies) and installed by `uv sync`.
 
-## Tech stack
+### LangChain core
 
-LangChain, LangChain Core and Community, LCEL, OpenAI, Ollama, Groq, HuggingFace (sentence-transformers), FAISS, ChromaDB, Streamlit, FastAPI and LangServe.
+| Library | Why it is used |
+| --- | --- |
+| `langchain` | The main framework: chains, prompts, and the LCEL pipe (`\|`) composition syntax. |
+| `langchain-classic` | Legacy APIs that moved out of `langchain` 1.x, such as `create_retrieval_chain` and `create_stuff_documents_chain` for RAG chains. |
+| `langchain-community` | Community integrations: document loaders (PDF, web, Wikipedia, arXiv), the FAISS vector store and chat message history. |
+| `langchain-text-splitters` | Splitting documents into chunks: Character, Recursive, HTML and JSON splitters (`2_Data_tranformer/`). |
+
+### Model providers
+
+| Library | Why it is used |
+| --- | --- |
+| `langchain-openai` | OpenAI chat models and `OpenAIEmbeddings` (`Openai/`, `3_Embeddings/`). Needs `OPENAI_API_KEY`. |
+| `langchain-groq` | Groq-hosted models (Gemma) for the fast LCEL translation API. Needs `GROQ_API_KEY`. |
+| `langchain-ollama` | Local models (`llama3.1`) and Ollama embeddings, with no API key. Used by `Ollama/app.py`. |
+| `langchain-huggingface` | HuggingFace embeddings wrapper (`HuggingFaceEmbeddings`). |
+| `huggingface-hub` | Downloads models from the HuggingFace Hub. Uses `HF_TOKEN`. |
+| `sentence-transformers` | Runs open-source embedding models locally (for example `all-MiniLM-L6-v2`). |
+
+### Vector stores
+
+| Library | Why it is used |
+| --- | --- |
+| `faiss-cpu` | FAISS similarity search, an in-memory index saved to `faiss_db/`. |
+| `chromadb` | Chroma, a persistent vector database saved to `chroma_db/`. |
+| `langchain-chroma` | The LangChain wrapper around Chroma (`Chroma` vector store). |
+
+### Document loading
+
+| Library | Why it is used |
+| --- | --- |
+| `pypdf` | PDF loading with `PyPDFLoader`. |
+| `pymupdf` | Faster PDF loading with `PyMuPDFLoader`. |
+| `bs4` (BeautifulSoup) | HTML parsing for `WebBaseLoader` and the HTML splitter. |
+| `arxiv` | Loads research papers from arXiv (`ArxivLoader`). Pinned to `1.4.8`. |
+| `wikipedia` | Loads Wikipedia pages (`WikipediaLoader`). |
+
+### Serving and UI
+
+| Library | Why it is used |
+| --- | --- |
+| `langserve` | Exposes a LangChain chain as a REST API with a playground (`LCEL/serve.py`). |
+| `fastapi` | The web framework that LangServe runs on. |
+| `uvicorn` | The ASGI server that runs the FastAPI app. |
+| `sse-starlette` | Server-sent events, which LangServe needs for streaming responses. |
+| `streamlit` | Web UIs: the Ollama chatbot and the LCEL client. |
+
+### Tooling
+
+| Library | Why it is used |
+| --- | --- |
+| `dotenv` (`python-dotenv`) | Loads API keys from `.env` into the environment. |
+| `ipykernel` | Lets VS Code and Jupyter run the notebooks in the `.venv`. |
+
+`src/langchain/LCEL/requirements.txt` is an older, broader list (it also has `duckdb`, `pandas`, `SQLAlchemy`, `unstructured`, `youtube_transcript_api` and others) kept for the LCEL notebook experiments. It isn't needed for the apps above.
 
 ## Notes
 
